@@ -1,0 +1,86 @@
+{
+  "_meta": {
+    "description": "Pricing inputs for the LLM deployment cost comparison tool. Every leaf value must be traceable to source_url + pull_date. See SPEC.md for methodology.",
+    "region": "AWS GovCloud (US)"
+  },
+  "bedrock": {
+    "model": "gpt-oss-120b",
+    "source_url": "https://aws.amazon.com/bedrock/pricing/",
+    "pull_date": "2026-07-13",
+    "notes": "GovCloud (US) selected in the region filter on the Bedrock pricing page. Batch rate is documented as a flat 50% discount off on-demand.",
+    "on_demand": {
+      "input_price_per_1m_tokens": 0.18,
+      "output_price_per_1m_tokens": 0.72,
+      "input_price_per_1k_tokens": 0.00018,
+      "output_price_per_1k_tokens": 0.00072
+    },
+    "batch": {
+      "discount_pct": 50,
+      "input_price_per_1m_tokens": 0.09,
+      "output_price_per_1m_tokens": 0.36,
+      "input_price_per_1k_tokens": 0.00009,
+      "output_price_per_1k_tokens": 0.00036
+    },
+    "provisioned_throughput": {
+      "available_in_govcloud": false,
+      "notes": "Not offered for this model in GovCloud as of pull_date; see SPEC.md §2.3"
+    }
+  },
+  "sagemaker": {
+    "instance_type": "ml.g6e.12xlarge",
+    "instance_hourly_cost": 16.5339875,
+    "source_url": "https://aws.amazon.com/sagemaker/pricing/",
+    "pull_date": "2026-07-13",
+    "region_note": "GovCloud (US-East) selected in the region filter on the SageMaker pricing page.",
+    "specs_note": "4x NVIDIA L40S GPUs (44.7 GiB each), 24 vCPUs, 384 GiB RAM.",
+    "s3_storage_price_per_gb_month": 0.039,
+    "data_transfer_in_price_per_gb": 0.016,
+    "data_transfer_out_price_per_gb": 0.016,
+    "billing_source": {
+      "source": "Internal AWS invoice, account 157412724613, billing period May 1-31 2026",
+      "region": "AWS GovCloud (US-East)",
+      "s3_line_item": "Amazon Simple Storage Service UGE1-TimedStorage-ByteHrs: $0.039 per GB - first 50 TB/month of storage used",
+      "data_transfer_line_item": "Amazon SageMaker Invoke-Endpoint: $0.016 per GB for Endpoint Data IN, $0.016 per GB for Endpoint Data OUT",
+      "note": "Actual metered GovCloud rates from a real invoice, not list pricing. The Invoke-Endpoint data transfer rate is the correct line item for this cost model (endpoint request/response traffic), as opposed to generic internet-egress bandwidth pricing."
+    },
+    "notes": "S3 storage + SageMaker endpoint data transfer rates sourced directly from an actual GovCloud invoice."
+  },
+  "onprem": {
+    "gpu_model": "NVIDIA H100 80GB PCIe",
+    "gpu_unit_price": 30970.79,
+    "gpu_tdp_watts": 350,
+    "pull_date": "2026-07-13",
+    "sources": {
+      "gpu_price": "https://www.asacomputers.com/nvidia-h100-80gb-nvh100tcgpu-gpu-card.html",
+      "gpu_tdp": "NVIDIA H100 PCIe GPU Product Brief (PB-11133-001_v01), nvidia.com",
+      "power_cost": "EIA Electric Power Monthly, US industrial sector average, April 2026 (eia.gov)",
+      "colo_pricing": "Industry colocation market surveys (encoradvisors.com, quotecolo.com), committed GPU-deployment range, H1 2026"
+    },
+    "power_cost_per_kwh": 0.087,
+    "colo_price_per_kw_month": 324.14,
+    "node_overhead_price": 99106.53,
+    "node_overhead_note": "Non-GPU cost per 8-GPU node (chassis, CPU/RAM, storage) -- excludes the GPU cards (priced via gpu_unit_price) and excludes network hardware (priced separately via network_hardware_price_per_node). Estimated as 40% of the node's total GPU cost (8 x $30,970.79 x 0.40 = $99,106.53), the midpoint of the 30-50% overhead-above-card-price range for a complete production H100 deployment (source: cloudzero.com H100 cost guide, pulled 2026-07-17). Supersedes an earlier bare-chassis-based estimate ($30,000/node, Supermicro SYS-821GE-TNHR barebone, broadberry.com, pulled 2026-07-14).",
+    "host_overhead_factor": 1.53,
+    "host_overhead_factor_note": "Total server (+ datacenter cooling/PUE) power draw is 1.53x raw GPU TDP alone (source: Epoch AI, 'GPUs account for ~40% of power usage in AI data centers,' pulled 2026-07-17). Supersedes an earlier unsourced planning-estimate value of 1.4x.",
+    "staff_hourly_cost": 101.00,
+    "staff_hourly_cost_note": "Fully-loaded ML/infra engineer rate: $210K/yr, the midpoint of a $190K-$230K salary range (Robert Half 2026 Technology Salary Guide, via stealthagents.com, pulled 2026-07-17), divided by 2,080 hrs/yr = $100.96/hr, rounded to $101.00. Supersedes an earlier unsourced $85.00/hr placeholder.",
+    "nvlink_bridge_price_per_pair": 300.00,
+    "nvlink_bridge_note": "Dell/NVIDIA 2-slot NVLink Bridge, H100-compatible, one per GPU pair (source: itcreations.com, P/N RWJ7Y, pulled 2026-07-16). Bridges a PCIe H100 pair to ~600 GB/s -- below SXM's 900 GB/s NVSwitch fabric but sufficient for a tp=2 workload where bandwidth is only needed within pairs, not all-to-all. See SPEC.md SS2.6.",
+    "network_hardware_price_per_node": 1990.00,
+    "network_hardware_note": "Per-node inter-node networking: NVIDIA ConnectX-7 400GbE single-port NIC, $1,879.00 (source: cloudninjas.com, MPN MCX715105AS-WEAT, pulled 2026-07-16) + 400G QSFP-DD DAC cable, 3m, $111.00 (source: fs.com, pulled 2026-07-16). Priced per node, not per GPU -- see SPEC.md SS2.7.",
+    "colo_quote": {
+      "provider": "Digital Realty",
+      "site": "IAD038, Ashburn, VA",
+      "quote_number": "CPQ-41135",
+      "quote_date": "2026-02-25",
+      "initial_term_months": 36,
+      "committed_kw": 15.0,
+      "mrc_per_kw_month": 312.00,
+      "mrc_total_month": 4680.00,
+      "nrc_total": 6554.00,
+      "nrc_breakdown": "Full cabinet install $720 + 2x 208V/60A/3-phase power circuits (primary+redundant) $532 each + 2x metered rack PDU $2,385 each",
+      "note": "colo_price_per_kw_month ($324.14) blends the quoted $312/kW MRC with the $6,554 one-time NRC amortized over the 36-month initial term ($6,554/36/15kW = $12.14/kW/month), so it scales cleanly with GPU count under the concurrency-driven sizing in SPEC.md §2.5. Actual vendor quote, not a market estimate."
+    },
+    "secondary_market_note": "Used/secondary-market Hopper-class cards (post-Blackwell-generation price pressure) have been observed as low as $6,000-15,000 vs ~$25-30K new. Worth presenting as an optional low-cost on-prem scenario in the write-up, not used in the base case."
+  }
+}
