@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>gpt-oss-120b Deployment Cost Comparison — Bedrock vs. SageMaker vs. On-Prem</title>
+<meta name="description" content="Cost comparison of Bedrock, SageMaker, and on-premises GPU hardware for gpt-oss-120b in AWS GovCloud, with payback and breakeven analysis." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #17181c;
+    --paper: #f6f3ee;
+    --surface: #ffffff;
+    --slate: #6b6a66;
+    --slate-soft: #928f89;
+    --copper: #b5501f;
+    --copper-soft: #d97a4a;
+    --line: #e3ddd2;
+    --chart-surface: #fdfbf7;
+    --chart-border: #dfd8ca;
+    --shadow: 0 1px 2px rgba(23,24,28,0.04), 0 8px 24px -12px rgba(23,24,28,0.10);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #ece8e0;
+      --paper: #15161a;
+      --surface: #1d1f24;
+      --slate: #a29d93;
+      --slate-soft: #7a766f;
+      --copper: #e2793a;
+      --copper-soft: #f0a06a;
+      --line: rgba(236, 232, 224, 0.10);
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #ece8e0;
+    --paper: #15161a;
+    --surface: #1d1f24;
+    --slate: #a29d93;
+    --slate-soft: #7a766f;
+    --copper: #e2793a;
+    --copper-soft: #f0a06a;
+    --line: rgba(236, 232, 224, 0.10);
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+  :root[data-theme="light"] {
+    --ink: #17181c;
+    --paper: #f6f3ee;
+    --surface: #ffffff;
+    --slate: #6b6a66;
+    --slate-soft: #928f89;
+    --copper: #b5501f;
+    --copper-soft: #d97a4a;
+    --line: #e3ddd2;
+    --chart-surface: #fdfbf7;
+    --chart-border: #dfd8ca;
+    --shadow: 0 1px 2px rgba(23,24,28,0.04), 0 8px 24px -12px rgba(23,24,28,0.10);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-size: 16.5px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .display {
+    font-family: "Fraunces", Georgia, serif;
+    font-weight: 600;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  code, .mono, .num, table, .stat-value {
+    font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  a { color: var(--copper); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: 3px;
+  }
+
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
+  .wide { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1020px; margin: 0 auto; padding: 0 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 52px; gap: 16px;
+  }
+  .brand { font-family: "Fraunces", serif; font-weight: 600; font-size: 1rem; white-space: nowrap; }
+  .topnav { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+  .topnav a {
+    color: var(--slate); text-decoration: none; font-size: 0.86rem;
+    white-space: nowrap; padding: 4px 0;
+  }
+  .topnav a:hover { color: var(--copper); }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: 64px 0 40px; }
+  .eyebrow {
+    display: inline-block; font-family: "IBM Plex Mono", monospace;
+    font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--copper); margin-bottom: 18px;
+  }
+  h1 { font-size: clamp(2.1rem, 4.2vw, 3.15rem); line-height: 1.08; margin: 0 0 22px; }
+  .thesis {
+    font-size: 1.18rem; color: var(--slate); max-width: 640px; margin: 0;
+    font-family: "IBM Plex Sans", sans-serif;
+  }
+  .thesis strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- Stat strip ---------- */
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px; background: var(--line);
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    margin-top: 40px;
+  }
+  .stat {
+    background: var(--surface); padding: 20px 18px;
+  }
+  .stat-label {
+    font-size: 0.74rem; color: var(--slate); text-transform: uppercase;
+    letter-spacing: 0.06em; margin-bottom: 8px; font-family: "IBM Plex Sans", sans-serif;
+  }
+  .stat-value {
+    font-size: 1.5rem; font-weight: 600; color: var(--copper); line-height: 1.15;
+  }
+  .stat-sub { font-size: 0.8rem; color: var(--slate-soft); margin-top: 4px; }
+
+  /* ---------- Sections ---------- */
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  section:first-of-type { border-top: none; }
+  .section-label {
+    font-family: "IBM Plex Mono", monospace; font-size: 0.78rem;
+    letter-spacing: 0.07em; text-transform: uppercase; color: var(--copper);
+    margin-bottom: 10px;
+  }
+  h2 { font-size: clamp(1.5rem, 2.6vw, 1.9rem); margin: 0 0 18px; }
+  h3 { font-size: 1.15rem; margin: 32px 0 10px; }
+  p { margin: 0 0 16px; }
+  .lede { font-size: 1.05rem; color: var(--slate); max-width: 680px; }
+
+  /* ---------- Platform cards ---------- */
+  .platform-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px; margin: 28px 0 8px;
+  }
+  .platform-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 20px 20px 22px;
+  }
+  .platform-card h4 {
+    font-family: "Fraunces", serif; font-size: 1.05rem; margin: 0 0 8px; font-weight: 600;
+  }
+  .platform-card p { font-size: 0.92rem; color: var(--slate); margin: 0; }
+  .tag {
+    display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 0.7rem;
+    padding: 2px 8px; border-radius: 100px; margin-bottom: 10px;
+    border: 1px solid var(--line); color: var(--slate);
+  }
+
+  /* ---------- Tables ---------- */
+  .table-scroll { overflow-x: auto; margin: 20px 0 8px; border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 480px; }
+  th, td { padding: 11px 16px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; font-family: "IBM Plex Sans", sans-serif; white-space: normal; }
+  thead th {
+    font-family: "IBM Plex Sans", sans-serif; font-weight: 600; font-size: 0.76rem;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--slate);
+    background: color-mix(in srgb, var(--surface) 60%, var(--paper));
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: color-mix(in srgb, var(--copper) 5%, transparent); }
+  .highlight-row td { color: var(--copper); font-weight: 600; }
+  caption {
+    caption-side: bottom; text-align: left; font-family: "IBM Plex Sans", sans-serif;
+    font-size: 0.82rem; color: var(--slate-soft); padding: 10px 16px 4px;
+  }
+
+  /* ---------- Figures ---------- */
+  .fig-grid { display: grid; grid-template-columns: 1fr; gap: 24px; margin: 24px 0; }
+  .fig-grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  figure {
+    margin: 0; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; overflow: hidden; box-shadow: var(--shadow);
+  }
+  figure .frame { background: var(--chart-surface); padding: 14px; border-bottom: 1px solid var(--chart-border); }
+  figure img { display: block; width: 100%; height: auto; border-radius: 4px; }
+  figcaption { padding: 14px 18px 16px; font-size: 0.86rem; color: var(--slate); }
+  figcaption strong { color: var(--ink); font-family: "IBM Plex Sans", sans-serif; }
+
+  /* ---------- Callout ---------- */
+  .callout {
+    border-left: 3px solid var(--copper); padding: 4px 0 4px 20px; margin: 24px 0;
+    font-size: 1.02rem; color: var(--ink);
+  }
+  .callout em { font-style: normal; color: var(--copper); font-weight: 600; }
+
+  /* ---------- Formula blocks ---------- */
+  pre {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 18px; overflow-x: auto; font-size: 0.82rem; line-height: 1.7;
+    margin: 14px 0;
+  }
+  .comment { color: var(--slate-soft); }
+
+  /* ---------- Details / methodology ---------- */
+  details {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 4px 20px; margin-bottom: 12px;
+  }
+  summary {
+    cursor: pointer; padding: 16px 0; font-family: "Fraunces", serif; font-weight: 600;
+    font-size: 1.05rem; list-style: none; display: flex; align-items: center; gap: 10px;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before {
+    content: "+"; color: var(--copper); font-family: "IBM Plex Mono", monospace;
+    font-size: 1.1rem; width: 1em; flex-shrink: 0;
+  }
+  details[open] summary::before { content: "−"; }
+  details[open] summary { border-bottom: 1px solid var(--line); }
+  .details-body { padding: 18px 0 20px; font-size: 0.94rem; }
+  .details-body p:last-child { margin-bottom: 0; }
+
+  /* ---------- Footer ---------- */
+  footer {
+    border-top: 1px solid var(--line); padding: 40px 0 60px;
+    color: var(--slate); font-size: 0.86rem;
+  }
+  footer a { color: var(--slate); }
+  footer a:hover { color: var(--copper); }
+  .footer-links { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">gpt-oss-120b · Cost Comparison</div>
+    <nav class="topnav">
+      <a href="#current-vs-projected">Current vs. Projected</a>
+      <a href="#full-cost">Full Hardware Cost</a>
+      <a href="#payback">Payback &amp; Breakeven</a>
+      <a href="#sensitivity">Volume Sensitivity</a>
+      <a href="#methodology">Methodology</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <span class="eyebrow">AWS GovCloud · Bedrock / SageMaker / On-Prem</span>
+    <h1>Bedrock, SageMaker, or on-prem H100s?</h1>
+    <p class="thesis">
+      At today's volume — <strong>180 documents a day</strong> — the cloud is nearly free
+      and on-prem is the obviously wrong call. At the projected steady-state volume —
+      <strong>11,234 documents a day</strong> — on-prem is already the cheaper option outright,
+      and it pays for itself in as little as <strong>seven months</strong>. This is that math,
+      worked all the way through.
+    </p>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat">
+      <div class="stat-label">Current volume</div>
+      <div class="stat-value">180</div>
+      <div class="stat-sub">DBQs / day</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Projected volume</div>
+      <div class="stat-value">11,234</div>
+      <div class="stat-sub">DBQs / day</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Cheapest today</div>
+      <div class="stat-value">$1,049<span style="font-size:0.9rem;">/mo</span></div>
+      <div class="stat-sub">Bedrock (Batch)</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Cheapest at scale</div>
+      <div class="stat-value">$26,928<span style="font-size:0.9rem;">/mo</span></div>
+      <div class="stat-sub">On-Prem (Low)</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Fastest payback</div>
+      <div class="stat-value">0.55 yr</div>
+      <div class="stat-sub">Low bound vs. SageMaker</div>
+    </div>
+  </div>
+</div>
+
+<section id="overview">
+  <div class="wrap">
+    <div class="section-label">Three ways to run it</div>
+    <h2>The options on the table</h2>
+    <p class="lede">
+      Every figure below comes from a small Python model — not a spreadsheet — with every
+      pricing constant traced to a real invoice, quote, or published rate card. See
+      <a href="https://github.com/rileymoorman/cost_comparison/blob/main/SPEC.md">SPEC.md</a>
+      for the full citation trail.
+    </p>
+
+    <div class="platform-grid">
+      <div class="platform-card">
+        <span class="tag">zero capex</span>
+        <h4>Amazon Bedrock</h4>
+        <p>Pure per-token billing, on-demand or batch (50% off). No capacity to provision,
+        no idle cost — the bill scales exactly with volume, up or down.</p>
+      </div>
+      <div class="platform-card">
+        <span class="tag">zero capex</span>
+        <h4>Amazon SageMaker</h4>
+        <p>A self-managed endpoint sized from DBQ throughput. Billed either as an
+        always-on host (what's actually deployed today) or at elastic compute-hours
+        (the on/off model this project is moving toward).</p>
+      </div>
+      <div class="platform-card">
+        <span class="tag">$988K–$2.7M upfront</span>
+        <h4>On-Premises H100s</h4>
+        <p>A 22–61 GPU PCIe cluster, sized from real per-GPU throughput benchmarks,
+        not a guess. Fixed cost once built — the same cluster costs the same whether
+        it runs at 180 or 11,234 DBQs/day.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="current-vs-projected">
+  <div class="wide">
+    <div class="section-label">Where the volume is now, and where it's headed</div>
+    <h2>Current vs. Projected volume</h2>
+    <p class="lede">
+      Bedrock's cost scales down cleanly with volume in both scenarios. SageMaker's two
+      columns differ by more than volume alone — <strong>Current</strong> bills it as an
+      always-on hosted endpoint (confirmed against a real May GovCloud invoice showing the
+      instance billed for 799 of a possible 744 hours that month), while
+      <strong>Projected</strong> bills only the elastic, actual-compute-hours target model.
+      On-Prem is identical in both columns: the cluster is already built, so it costs the
+      same regardless of how busy it is on a given day.
+    </p>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>Platform</th><th>Current — 180/day</th><th>Projected — 11,234/day</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Bedrock (Batch)</td><td>$1,049.35</td><td>$65,491.30</td></tr>
+          <tr><td>Bedrock (Normal)</td><td>$2,098.71</td><td>$130,982.60</td></tr>
+          <tr><td>SageMaker</td><td>$11,907.69</td><td>$154,830.67</td></tr>
+          <tr class="highlight-row"><td>On-Prem (Low, 22 GPUs)</td><td>$26,928.27</td><td>$26,928.27</td></tr>
+          <tr class="highlight-row"><td>On-Prem (High, 61 GPUs)</td><td>$70,416.82</td><td>$70,416.82</td></tr>
+        </tbody>
+        <caption>Monthly cost. SageMaker: always-on billing in the Current column, elastic (actual compute-hours) billing in the Projected column.</caption>
+      </table>
+    </div>
+
+    <div class="callout">
+      On-prem looks like the <em>worse</em> option today — cloud is far cheaper at this
+      volume, even against SageMaker's always-on hosting cost. But it's already the
+      <em>cheapest</em> option at the projected volume. Whether it's worth committing to
+      depends on how confident you are that volume actually gets there.
+    </div>
+
+    <div class="fig-grid cols-2">
+      <figure>
+        <div class="frame"><img src="images/comparison_chart.png" alt="Bar chart of monthly cost per platform at the Projected volume of 11,234 DBQs/day" loading="lazy" /></div>
+        <figcaption><strong>Projected volume, monthly.</strong> On-Prem (Low) already undercuts every cloud option; On-Prem (High) beats both SageMaker and Bedrock Normal.</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="images/current_comparison_chart.png" alt="Bar chart of monthly cost per platform at the Current volume of 180 DBQs/day" loading="lazy" /></div>
+        <figcaption><strong>Current volume, monthly.</strong> On-prem's fixed capacity dwarfs cloud cost at today's actual traffic — the upfront capex is called out directly on each bar.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="full-cost">
+  <div class="wide">
+    <div class="section-label">What the amortized number hides</div>
+    <h2>Full hardware cost — capex included</h2>
+    <p class="lede">
+      Every chart above <em>amortizes</em> on-prem's hardware cost — spreads the full
+      purchase price evenly over a 4-year useful life, so the monthly figure is just
+      <code>total_capex ÷ 48</code>. That's the right number for an ongoing accounting
+      comparison, but it understates what you'd actually have to pay to stand the
+      cluster up. These charts show the alternative: the full capex, paid once, plus
+      that period's operating cost.
+    </p>
+
+    <div class="fig-grid cols-2">
+      <figure>
+        <div class="frame"><img src="images/full_cost_month1_chart.png" alt="Bar chart showing total cost including full hardware capex for month 1 at Projected volume" loading="lazy" /></div>
+        <figcaption><strong>Month 1, Projected volume.</strong> On-Prem Low: $994,293 ($987,947 capex + $6,346 opex). On-Prem High: $2,721,305.</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="images/full_cost_annual_chart.png" alt="Bar chart showing total cost including full hardware capex for year 1 at Projected volume" loading="lazy" /></div>
+        <figcaption><strong>Year 1, Projected volume.</strong> On-Prem Low ($1,064,099) is already cheaper than SageMaker ($1,857,968) and Bedrock Normal ($1,571,791).</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="images/full_cost_3yr_chart.png" alt="Bar chart showing total cost including full hardware capex over 3 years at Projected volume" loading="lazy" /></div>
+        <figcaption><strong>3 years, Projected volume.</strong> On-Prem High ($3.21M) has overtaken SageMaker ($5.57M) and Bedrock Normal ($4.72M), but not yet Bedrock Batch ($2.36M).</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="images/full_cost_current_chart.png" alt="Bar chart showing total cost including full hardware capex for month 1 at Current volume" loading="lazy" /></div>
+        <figcaption><strong>Month 1, Current volume.</strong> At today's traffic, the full capex makes on-prem look enormous next to a cloud bill still under $12K.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="payback">
+  <div class="wide">
+    <div class="section-label">The investment question, answered directly</div>
+    <h2>Payback period &amp; breakeven volume</h2>
+    <p class="lede">
+      Two numbers turn "on-prem is cheaper at scale" into an actual investment decision:
+      how long the upfront capex takes to pay for itself against each cloud option, and
+      what DBQ volume that cloud option has to reach before the already-built cluster
+      wins. Both assume the projected volume is reached and sustained —
+      <strong>at today's actual 180 DBQs/day, on-prem's operating cost alone already
+      exceeds any cloud bill, so no payback occurs at all</strong> until volume grows.
+    </p>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>On-Prem bound</th><th>Capex</th><th>vs. Batch</th><th>vs. Normal</th><th>vs. SageMaker</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Low (22 GPUs) — payback</td><td>$987,946.97</td><td>1.39 yr</td><td>0.66 yr</td><td>0.55 yr</td></tr>
+          <tr><td>Low — breakeven volume</td><td>—</td><td>~4,619 /day</td><td>~2,310 /day</td><td>~1,954 /day</td></tr>
+          <tr><td>High (61 GPUs) — payback</td><td>$2,707,290.43</td><td>4.38 yr</td><td>1.93 yr</td><td>1.60 yr</td></tr>
+          <tr><td>High — breakeven volume</td><td>—</td><td>~12,079 /day</td><td>~6,039 /day</td><td>~5,109 /day</td></tr>
+        </tbody>
+        <caption>Payback assumes Projected-volume cost holds steady; breakeven volume is where that cloud mode's cost crosses the on-prem bound's fixed monthly cost.</caption>
+      </table>
+    </div>
+
+    <div class="fig-grid cols-2">
+      <figure>
+        <div class="frame"><img src="images/payback_chart.png" alt="Grouped bar chart of on-prem payback period in years against each cloud mode" loading="lazy" /></div>
+        <figcaption><strong>Payback is fastest against SageMaker</strong> — its per-DBQ rate is the highest, so switching away from it saves the most per month.</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="images/breakeven_volume_chart.png" alt="Grouped bar chart of DBQ breakeven volume against each cloud mode" loading="lazy" /></div>
+        <figcaption><strong>The projected volume (11,234/day) already clears every breakeven line against On-Prem Low</strong>, and two of three against On-Prem High.</figcaption>
+      </figure>
+    </div>
+
+    <figure style="margin-top: 24px;">
+      <div class="frame"><img src="images/cumulative_cost_chart.png" alt="Line chart of cumulative cost since deployment over 60 months for all five platforms" loading="lazy" /></div>
+      <figcaption>
+        <strong>The payback period as an actual crossing, not a computed number.</strong>
+        On-prem jumps to its full capex at month 0, then climbs only at its opex rate.
+        Its cumulative line drops back below Bedrock (Batch)'s at ~month 17 (1.42 yrs)
+        for the Low bound and ~month 53 (4.42 yrs) for the High bound — matching the
+        analytical payback figures above almost exactly.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="sensitivity">
+  <div class="wide">
+    <div class="section-label">How cost responds to volume</div>
+    <h2>Volume sensitivity</h2>
+    <p class="lede">
+      Sweeping DBQ volume from 0–20,000/day shows the shape of each pricing model:
+      Bedrock and SageMaker (in its elastic billing mode) scale smoothly with volume;
+      On-Prem is flat, because its capacity is fixed the moment it's purchased.
+    </p>
+    <p>
+      This chart deliberately carries <strong>no breakeven markers</strong> on the
+      On-Prem lines. A vertical line where a rising cloud curve crosses On-Prem's flat
+      line would imply the two are equally available at that volume — they aren't:
+      on-prem requires committing the full capex up front, regardless of where you are
+      on the x-axis. That accounting lives in the payback/breakeven section above and
+      in the cumulative-cost view, where the capex is actually shown.
+    </p>
+    <figure>
+      <div class="frame"><img src="images/dbq_sensitivity_chart.png" alt="Line chart of monthly cost versus daily DBQ volume for all five platforms" loading="lazy" /></div>
+      <figcaption>On-Prem's two flat lines don't move with volume; Bedrock and SageMaker's lines do — that gap is exactly what the payback analysis quantifies.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="methodology">
+  <div class="wrap">
+    <div class="section-label">For the skeptical reader</div>
+    <h2>How each number is calculated</h2>
+    <p class="lede">
+      Every formula below is exactly what's in the code — nothing is hidden in a
+      spreadsheet. All worked numbers use the Projected scenario's base-case values
+      (11,234 DBQs/day, 1,904,875 input / 63,572 output tokens per DBQ).
+    </p>
+
+    <details>
+      <summary>Bedrock — pure per-token billing</summary>
+      <div class="details-body">
+        <p>No sizing step at all: Bedrock has no fixed capacity to provision, so cost is
+        just token volume × rate, computed once for on-demand and once for batch
+        (a flat 50% discount).</p>
+        <pre>total_input_tokens  = requests_per_day * avg_input_tokens  * days_per_month
+total_output_tokens = requests_per_day * avg_output_tokens * days_per_month
+
+input_cost  = (total_input_tokens  / 1,000) * input_price_per_1k
+output_cost = (total_output_tokens / 1,000) * output_price_per_1k
+total_cost  = input_cost + output_cost</pre>
+        <p>Batch: $0.00009 / $0.00036 per 1K in/out tokens → $65,491.30/mo.
+        On-demand: $0.00018 / $0.00072 → $130,982.60/mo.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>SageMaker — DBQ-throughput sizing, two billing modes</summary>
+      <div class="details-body">
+        <p>Instance count is always sized the same way — how many <code>ml.g6e.12xlarge</code>
+        instances (36 DBQs/hr each) are needed to clear daily volume inside the 16.5-hour
+        processing window. Cost then follows one of two paths:</p>
+        <pre>if always_on:  <span class="comment"># today's actual deployment</span>
+    compute_cost = num_instances * instance_hourly_cost * 24 * days_per_month
+else:          <span class="comment"># the elastic target model</span>
+    compute_cost = compute_hours_needed * instance_hourly_cost * days_per_month</pre>
+        <p>The always-on path is grounded in a real May GovCloud invoice: the instance was
+        billed for 799.298 of a possible 744 hours that month — essentially continuous,
+        not scaled down between batch runs. At Current volume that mode prices out to
+        $11,907.69/mo, within ~10% of the actual $13,215.54 invoice line item.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>On-Prem — benchmark-derived GPU range + amortized hardware</summary>
+      <div class="details-body">
+        <p>GPU count isn't guessed or mirrored from SageMaker's sizing — it's derived from
+        real per-GPU throughput benchmarks (GPUStack.ai, H100 PCIe, gpt-oss-120b) against
+        the workload's actual daily token volume:</p>
+        <pre>Required aggregate throughput ≈ 372,306 tokens/sec
+
+gpu_count_low  = ceil(372,306 / 17,246 tok/s/GPU) = 22   <span class="comment"># optimized case</span>
+gpu_count_high = ceil(372,306 /  6,095 tok/s/GPU) = 61   <span class="comment"># unoptimized baseline</span></pre>
+        <p>So low/high is an <strong>optimization-outcome range</strong> — best case vs.
+        worst case for how well the inference stack is tuned — not a hardware-step guess.
+        Full monthly cost sums four capex components (GPU cards, NVLink bridges, node
+        chassis, networking) amortized over 4 years, plus power, colo, and staff:</p>
+        <pre>hardware_cost = (gpu_capex + bridge_capex + node_capex + network_capex) / 48
+total_cost    = hardware_cost + power_cost + colo_cost + staff_cost</pre>
+        <p>Low (22 GPUs): $987,946.97 capex → $26,928.27/mo. High (61 GPUs): $2,707,290.43
+        capex → $70,416.82/mo.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Growth scenarios (growth_factor)</summary>
+      <div class="details-body">
+        <p>The 21.4B input / 715M output daily-token baseline is a floor, not a ceiling.
+        A linear <code>growth_factor</code> scales volume across all three platforms —
+        with a structurally different effect on each:</p>
+        <p><strong>Bedrock</strong> absorbs growth automatically: no fixed capacity, so
+        cost scales linearly with no other changes needed. <strong>SageMaker and
+        on-prem do not</strong> — both have fixed capacity sized to the base case, so
+        doubling volume means doubling instance count or GPU count, which requires
+        deliberate re-provisioning (and re-purchasing, for on-prem), not just a bigger
+        invoice. That asymmetry is the single most important thing this comparison
+        surfaces.</p>
+      </div>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-links">
+      <a href="https://github.com/rileymoorman/cost_comparison">GitHub repository</a>
+      <a href="https://github.com/rileymoorman/cost_comparison/blob/main/SPEC.md">SPEC.md</a>
+      <a href="https://github.com/rileymoorman/cost_comparison/blob/main/README.md">README.md</a>
+      <a href="https://github.com/rileymoorman/cost_comparison/blob/main/data/pricing.json">data/pricing.json</a>
+    </div>
+    <p>
+      An explainability tool, not a production cost engine. Every pricing constant is
+      traceable to a real invoice, quote, or published rate card with a pull date —
+      see <code>data/pricing.json</code> for the full citation trail. Model: gpt-oss-120b,
+      AWS GovCloud (us-gov-west-1).
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
